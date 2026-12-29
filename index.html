@@ -17,7 +17,6 @@ button,input,select{font:inherit}button{border:1px solid var(--line);background:
 button.primary{background:#1d6b40;border-color:#1d6b40;color:#fff}button:disabled{opacity:.4;cursor:default}button.danger{color:#b42318;border-color:#f0c7c4}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #82b8ee;outline-offset:2px}
 select,input{border:1px solid var(--line);border-radius:9px;padding:9px;background:#fff;color:var(--ink);min-width:0}
 .toolbar label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;font-weight:600}
-#gameName{flex:1;min-width:150px}
 h2{font-size:17px;margin:0 0 10px}.players{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:9px}.player{display:flex;align-items:center;gap:7px}.player input{width:100%}
 .legend{display:flex;gap:10px 18px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin:10px 0 0}.legend span{display:inline-flex;align-items:center;gap:5px}
 .sym{font-size:20px;font-weight:800;line-height:1}.yes{color:var(--green)}.no{color:var(--red)}.maybe{color:var(--amber)}.blocked{color:var(--dark)}.solid{display:inline-block;width:13px;height:13px;background:var(--dark);border-radius:2px;vertical-align:middle}
@@ -96,6 +95,22 @@ body{background:radial-gradient(circle at 50% 30%,#245c46,#0e261e 90%)}
 #board .mark:disabled{opacity:1}
 .ring{display:inline-block;vertical-align:middle;width:20px;height:20px;border:3px solid #2563b0;border-radius:50%}
 #board .mark .ring{width:min(30px,calc(var(--row,26px)*.72),100%);height:min(30px,calc(var(--row,26px)*.72))}
+#picker{position:fixed;inset:0;z-index:12;background:#0004}
+#pickerBox{position:absolute;width:max-content;max-width:min(264px,calc(100vw - 16px));background:#fbf3df;border:2px solid #c9a24b;border-radius:14px;padding:8px;box-shadow:0 8px 24px #0009}
+#pickerTitle{font:700 13px Georgia,serif;text-align:center;margin-bottom:6px;color:var(--ink)}
+#pickerList{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
+#picker .pick{width:54px;height:54px;padding:0;font-size:30px;line-height:1;background:#fff;display:flex;align-items:center;justify-content:center}
+#picker .pick.chosen{border:3px solid #7a1f24;background:#f3e5c3}
+#picker .solid{display:inline-block;width:24px;height:24px}#picker .ring{width:28px;height:28px}
+h3{font:700 15px Georgia,serif;margin:12px 0 4px}
+#modes label{display:flex;align-items:center;gap:12px;padding:8px 2px;border-bottom:1px solid var(--line)}#modes input{width:22px;height:22px;flex:none;accent-color:#7a1f24}#modes small{display:block;color:var(--muted)}
+#brushBar{display:flex;justify-content:center;gap:4px;padding:2px 6px}
+#brushBar .pick{flex:1;max-width:56px;min-width:0;height:42px;padding:0;font-size:24px;line-height:1;background:#fbf3df;display:flex;align-items:center;justify-content:center}
+#brushBar .chosen{border:3px solid #c9a24b;background:#fff;box-shadow:0 0 8px #f5dfa6}
+#brushBar .solid{display:inline-block;width:18px;height:18px}
+#board .mark{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.history-info strong{display:block;white-space:nowrap;font-size:14px}
+.history-actions button{padding:8px 10px}
 </style>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -113,16 +128,17 @@ body{background:radial-gradient(circle at 50% 30%,#245c46,#0e261e 90%)}
 <div class="sheet-head"><h2>Menu</h2><button id="closeMenu">✕ Fermer</button></div>
 <details class="panel" open><summary>🎲 Partie</summary><button id="newGame" class="primary wide">＋ Nouvelle partie</button>
 <div class="toolbar">
-<label>Partie <input id="gameName" maxlength="60" aria-label="Nom de la partie"></label>
-<button id="saveGame" class="primary">Enregistrer</button>
-<button id="deleteGame" class="danger">Supprimer la partie</button>
+<button id="resetGrid" class="danger">↺ Réinitialiser la grille</button>
 </div></details>
 <details class="panel"><summary>👥 Joueurs</summary><div id="players" class="players"></div>
 <button id="addPlayer" style="margin-top:10px">＋ Ajouter un joueur</button></details>
-<details class="panel"><summary>✔️ Coche</summary><p class="empty">Symboles proposés quand tu touches une case.</p><div id="symbols"></div></details>
+<details class="panel"><summary>👆 Mode de sélection</summary><div id="modes"></div></details>
+<details class="panel"><summary>✔️ Symboles</summary><div id="symbols"></div></details>
 <details class="panel"><summary>🕰️ Historique</summary><div id="history" class="history-list"></div></details>
 </div></div>
 <div id="viewName" hidden></div>
+<div id="picker" hidden><div id="pickerBox"><div id="pickerTitle"></div><div id="pickerList"></div></div></div>
+<div id="brushBar" hidden></div>
 <nav id="bar"><button id="back" hidden>← Retour</button><button id="openMenu" class="primary">☰ Menu</button><button id="cheat">🙈 Tricheur</button></nav>
 <div id="cover" hidden><p>Écran masqué</p><button id="uncover">Afficher mon carnet</button></div>
 <script>
@@ -142,8 +158,65 @@ const SYMBOLS=[['✓','yes','Coche'],['✕','no','Croix'],['?','maybe','Point d\
 const SYM_KEY='cluedo_symbols_v1';
 let enabled=['✓','✕','?','■'];
 try{const v=JSON.parse(localStorage.getItem(SYM_KEY));if(Array.isArray(v)&&v.length)enabled=v.map(x=>x==='●'?'○':x)}catch{}
-// symbole suivant parmi ceux activés, puis retour à vide
+// modes de saisie
+const MODES=[['cycle','Appuis successifs','Chaque appui passe au symbole suivant.'],['palette','Palette au toucher','Touche la case, puis choisis le symbole.'],['brush','Pinceau','Choisis un symbole en bas, puis touche les cases.'],['long','Appui long','Appui court : suivant. Appui long : palette.']];
+const MODE_KEY='cluedo_mode_v1';
+let mode='cycle', brush='✓';
+try{const v=localStorage.getItem(MODE_KEY);if(MODES.some(m=>m[0]===v))mode=v}catch{}
 function nextMark(v){const all=SYMBOLS.map(x=>x[0]);return all.slice(all.indexOf(v)+1).find(x=>enabled.includes(x))||''}
+function setMark(key,sym){if(sym)current.marks[key]=sym;else delete current.marks[key];current.updated=Date.now();persistCurrent();renderBoard()}
+function symButton(sym,cls,text,chosen){
+ const b=document.createElement('button');b.type='button';b.className='pick '+cls+(chosen?' chosen':'');b.setAttribute('aria-label',text);b.setAttribute('aria-pressed',chosen);
+ if(sym==='■')b.innerHTML='<i class="solid"></i>';else if(sym==='○')b.innerHTML='<i class="ring"></i>';else b.textContent=sym||'⌫';
+ return b;
+}
+const choices=()=>[...SYMBOLS.filter(x=>enabled.includes(x[0])),['','erase','Effacer']];
+function renderBrush(){
+ const bar=document.getElementById('brushBar');bar.hidden=mode!=='brush'||!!viewing;bar.innerHTML='';
+ if(bar.hidden)return;
+ if(brush&&!enabled.includes(brush))brush=choices()[0][0];
+ choices().forEach(([sym,cls,text])=>{const b=symButton(sym,cls,text,sym===brush);b.addEventListener('click',()=>{brush=brush===sym?null:sym;renderBrush()});bar.append(b)});
+}
+function bindCell(btn,key,title){
+ let timer=null,held=false;
+ const stop=()=>clearTimeout(timer);
+ if(mode==='long'){
+  btn.addEventListener('pointerdown',()=>{held=false;timer=setTimeout(()=>{held=true;openPicker(btn,key,title)},450)});
+  ['pointerup','pointerleave','pointercancel'].forEach(e=>btn.addEventListener(e,stop));
+  btn.addEventListener('contextmenu',e=>e.preventDefault());
+ }
+ btn.addEventListener('click',()=>{
+  if(viewing||held){held=false;return}
+  const v=current.marks[key]||'';
+  if(mode==='palette')openPicker(btn,key,title);
+  else if(mode==='brush'){if(brush!==null)setMark(key,v===brush?'':brush)}
+  else setMark(key,nextMark(v));
+ });
+}
+function renderModes(){
+ const root=document.getElementById('modes');root.innerHTML='';
+ MODES.forEach(([id,name,help])=>{
+  const label=document.createElement('label'),radio=document.createElement('input'),span=document.createElement('span'),small=document.createElement('small');
+  radio.type='radio';radio.name='mode';radio.checked=mode===id;span.textContent=name;small.textContent=help;span.append(small);label.append(radio,span);root.append(label);
+  radio.addEventListener('change',()=>{mode=id;try{localStorage.setItem(MODE_KEY,id)}catch{}renderBoard()});
+ });
+}
+// palette : symboles activés + effacer, affichée près de la case touchée
+function closePicker(){$('picker').hidden=true}
+function openPicker(cell,key,title){
+ const box=$('pickerBox'),list=$('pickerList'),v=current.marks[key]||'';
+ $('pickerTitle').textContent=title;list.innerHTML='';
+ choices().forEach(([sym,cls,text])=>{
+  const b=symButton(sym,cls,text,!!sym&&sym===v);
+  b.addEventListener('click',()=>{closePicker();setMark(key,sym)});
+  list.append(b);
+ });
+ $('picker').hidden=false;
+ const r=cell.getBoundingClientRect(),w=box.offsetWidth,h=box.offsetHeight;
+ box.style.left=Math.max(8,Math.min(r.left+r.width/2-w/2,innerWidth-w-8))+'px';
+ box.style.top=Math.max(8,r.top-h-6>=8?r.top-h-6:Math.min(r.bottom+6,innerHeight-h-8))+'px';
+}
+document.getElementById('picker').addEventListener('click',e=>{if(e.target.id==='picker')closePicker()});
 function renderSymbols(){
  const root=$('symbols');root.innerHTML='';
  SYMBOLS.forEach(([sym,cls,text])=>{
@@ -154,7 +227,7 @@ function renderSymbols(){
   box.addEventListener('change',()=>{
    const next=box.checked?[...enabled,sym]:enabled.filter(x=>x!==sym);
    if(!next.length){box.checked=true;return}
-   enabled=next;try{localStorage.setItem(SYM_KEY,JSON.stringify(enabled))}catch{}
+   enabled=next;try{localStorage.setItem(SYM_KEY,JSON.stringify(enabled))}catch{}renderBoard();
   });
  });
 }
@@ -162,10 +235,14 @@ const KEY='cluedo_web_games_v1';
 const $=id=>document.getElementById(id);
 let games=load(), current=null, viewing=null; // viewing : partie précédente en lecture seule
 function load(){try{return JSON.parse(localStorage.getItem(KEY)||'[]').map(migrate)}catch{return []}}
-function migrate(g){g.marks=Object.fromEntries(Object.entries(g.marks||{}).map(([k,v])=>{const [i,item]=k.split('|');return [i+'|'+(RENAMED[item]||item),v==='●'?'○':v]}));return g}
-function persist(){localStorage.setItem(KEY,JSON.stringify(games))}
+function migrate(g){if(!g.name||g.name==='Ma partie'||g.name==='Nouvelle partie')g.name=defaultName(g.updated||Date.now());g.marks=Object.fromEntries(Object.entries(g.marks||{}).map(([k,v])=>{const [i,item]=k.split('|');return [i+'|'+(RENAMED[item]||item),v==='●'?'○':v]}));return g}
+const MAX_GAMES=10; // parties précédentes, en plus de celle en cours
+// ne garde que la partie en cours et les plus récentes
+function trim(){const cur=games.filter(g=>g.id===current?.id),others=games.filter(g=>g.id!==current?.id).sort((a,b)=>b.updated-a.updated);games=[...cur,...others.slice(0,MAX_GAMES)]}
+function persist(){trim();localStorage.setItem(KEY,JSON.stringify(games))}
 function id(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
-function blank(name='Ma partie',count=4){return {id:id(),name,updated:Date.now(),count,players:Array.from({length:count},(_,i)=>'Joueur '+(i+1)),marks:{}}}
+function defaultName(t){const d=new Date(t);return 'Partie du '+d.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit'})+' à '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}
+function blank(count=4){return {id:id(),name:defaultName(Date.now()),updated:Date.now(),count,players:Array.from({length:count},(_,i)=>'Joueur '+(i+1)),marks:{}}}
 function ensure(){if(!current)current=blank();current.updated=Date.now();persistCurrent()}
 function persistCurrent(){if(!current)return;const idx=games.findIndex(g=>g.id===current.id);if(idx<0)games.unshift(current);else games[idx]=current;persist();renderHistory()}
 function renderPlayers(){
@@ -198,6 +275,7 @@ function removePlayer(i){
  renderPlayers();renderBoard();persistCurrent();
 }
 function renderBoard(){
+ closePicker();
  const board=$('board');board.innerHTML='';
  const game=viewing||current;
  // en paysage : un tableau par catégorie, côte à côte
@@ -222,51 +300,52 @@ function renderBoard(){
      btn.className='mark '+(SYMBOLS.find(x=>x[0]===v)?.[1]||'');
      btn.innerHTML=v==='■'?'<i class="solid"></i>':v==='○'?'<i class="ring"></i>':(v||'·');
      btn.setAttribute('aria-label',item+', '+(p||'Joueur')+', '+(v||'vide'));
-     btn.addEventListener('click',()=>{if(viewing)return;current.marks[i+'|'+item]=nextMark(current.marks[i+'|'+item]||'');current.updated=Date.now();persistCurrent();renderBoard()});
+     bindCell(btn,i+'|'+item,item+' · '+(p||'Joueur'));
      td.append(btn);tr.append(td);
     });table.append(tr);
    });
   });
   board.append(table);
  });
+ renderBrush();
  fit();
 }
+function shortDate(t){const d=new Date(t);return d.toLocaleDateString('fr-FR')+' à '+d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}
 function renderHistory(){
  const root=$('history');root.innerHTML='';
- if(!games.length){root.innerHTML='<p class="empty">Aucune partie enregistrée pour le moment.</p>';return}
- games.slice().sort((a,b)=>b.updated-a.updated).forEach(g=>{
+ const past=games.filter(g=>g.id!==current?.id);
+ if(!past.length){root.innerHTML='<p class="empty">Aucune partie précédente pour le moment.</p>';return}
+ past.sort((a,b)=>b.updated-a.updated).forEach(g=>{
   const row=document.createElement('div');row.className='history-item';
-  const info=document.createElement('div'),title=document.createElement('strong'),meta=document.createElement('small');
-  title.textContent=g.name||'Partie sans nom';meta.textContent=new Date(g.updated).toLocaleString('fr-FR')+' · '+g.count+' joueur(s)';info.append(title,meta);
-  if(g.id===current?.id){const tag=document.createElement('small');tag.textContent='En cours';row.append(info,tag);root.append(row);return}
+  const info=document.createElement('div'),meta=document.createElement('strong'),nb=document.createElement('strong');info.className='history-info';
+  meta.textContent=shortDate(g.updated);nb.textContent=g.count+(g.count>1?' joueurs':' joueur');info.append(meta,nb);
   const actions=document.createElement('div');actions.className='history-actions';
   const view=document.createElement('button');view.textContent='Visualiser';view.addEventListener('click',()=>showPast(g));
   const del=document.createElement('button');del.className='danger';del.textContent='Supprimer';del.addEventListener('click',()=>{if(confirm('Supprimer cette ancienne partie ?')){games=games.filter(x=>x.id!==g.id);persist();renderHistory()}});
   actions.append(view,del);row.append(info,actions);root.append(row);
  });
 }
-function activate(gameId){current=games.find(g=>g.id===gameId)||blank();$('gameName').value=current.name||'';renderPlayers();renderBoard();renderHistory()}
-$('gameName').addEventListener('input',()=>{current.name=$('gameName').value;persistCurrent()});
+function activate(gameId){current=games.find(g=>g.id===gameId)||blank();renderPlayers();renderBoard();renderHistory()}
 $('addPlayer').addEventListener('click',()=>{if(current.count>=MAX_PLAYERS)return;current.players.push('Joueur '+(current.count+1));current.count++;current.updated=Date.now();renderPlayers();renderBoard();persistCurrent()});
-$('saveGame').addEventListener('click',()=>{current.name=$('gameName').value.trim()||'Ma partie';persistCurrent();$('gameName').value=current.name;alert('Partie enregistrée sur cet appareil.')});
 const tabs=[...document.querySelectorAll('#menu details')];
 // un seul onglet ouvert à la fois
 tabs.forEach(d=>d.querySelector('summary').addEventListener('click',()=>{if(!d.open)tabs.forEach(o=>{if(o!==d)o.open=false})}));
 function showPast(g){
  viewing=g;showMenu(false);
- $('viewName').textContent=(g.name||'Partie sans nom')+' · '+new Date(g.updated).toLocaleDateString('fr-FR')+' (lecture seule)';
+ $('viewName').textContent=shortDate(g.updated)+' (lecture seule)';
  $('viewName').hidden=$('back').hidden=false;$('openMenu').hidden=true;renderBoard();
 }
 $('back').addEventListener('click',()=>{viewing=null;$('viewName').hidden=$('back').hidden=true;$('openMenu').hidden=false;renderBoard()});
 const showMenu=open=>{if(open)tabs.forEach((d,i)=>d.open=i===0);$('menu').hidden=!open;document.body.style.overflow=open?'hidden':''};
 $('openMenu').addEventListener('click',()=>showMenu(true));
 $('closeMenu').addEventListener('click',()=>showMenu(false));
-$('cheat').addEventListener('click',()=>{document.activeElement.blur();$('cover').hidden=false});
+$('cheat').addEventListener('click',()=>{closePicker();document.activeElement.blur();$('cover').hidden=false});
 $('uncover').addEventListener('click',()=>{$('cover').hidden=true});
-$('newGame').addEventListener('click',()=>{current=blank('Nouvelle partie');$('gameName').value=current.name;persistCurrent();renderPlayers();renderBoard()});
-$('deleteGame').addEventListener('click',()=>{if(!confirm('Supprimer la partie actuelle ?'))return;games=games.filter(g=>g.id!==current.id);persist();current=blank();$('gameName').value=current.name;persistCurrent();renderPlayers();renderBoard()});
-renderSymbols();
-if(games.length)activate(games.slice().sort((a,b)=>b.updated-a.updated)[0].id);else{current=blank();$('gameName').value=current.name;persistCurrent();renderPlayers();renderBoard()}
+$('newGame').addEventListener('click',()=>{current=blank();persistCurrent();renderPlayers();renderBoard()});
+$('resetGrid').addEventListener('click',()=>{if(!confirm('Effacer toutes les coches et rayures de la grille ?'))return;current.marks={};current.struck={};current.updated=Date.now();persistCurrent();renderBoard();showMenu(false)});
+renderSymbols();renderModes();
+if(games.length)activate(games.slice().sort((a,b)=>b.updated-a.updated)[0].id);else{current=blank();persistCurrent();renderPlayers();renderBoard()}
+persist();renderHistory();
 })();
 </script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
